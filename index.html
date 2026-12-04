@@ -730,6 +730,7 @@ background:linear-gradient(160deg,color-mix(in srgb,var(--a2) 26%,rgba(30,32,48,
     </div>
     <div class="card glass">
       <h2 class="ih"><i class="ico c-mint" data-ico="cloud"></i>Sauvegarde</h2>
+      <div id="acct" hidden style="margin-bottom:12px"></div>
       <p class="md" id="syncTxt">Tes données sont gardées sur cet appareil.</p>
       <div style="display:grid;gap:10px">
         <button class="btnl full press" data-act="backup">Copier une sauvegarde (JSON)</button>
@@ -940,19 +941,53 @@ function draw(t,dt){fxc.clearRect(0,0,FW,FH);const k=dt;const tt=t*.001;
 function loop(t){raf=requestAnimationFrame(loop);if(document.hidden||document.body.classList.contains('night'))return;const dt=Math.min(3,(t-(lastT||t))/16.7);lastT=t;draw(t,dt)}
 window.addEventListener('resize',()=>{fxSize();if(RM.matches)draw(0,0)});
 
+/* ---------- Comptes Halo (Supabase) ---------- */
+const SB_URL='https://jkddkfpuykpoxqkiapih.supabase.co',SB_KEY='sb_publishable_5zEzvFH0XEr0BGC5Cr8jNA_jQs9GJyn';
+let sb=null,sbUser=null,sbPull=null,sbFresh=null;
+const pseudoMail=p=>{const x=String(p).trim().toLowerCase().replace(/[^a-z0-9._-]/g,'');return x?x+'@halo.app':''};
+function loadSB(){return new Promise((ok,ko)=>{if(window.supabase)return ok();const t=document.createElement('script');t.src='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.1/dist/umd/supabase.js';t.onload=ok;t.onerror=ko;document.head.appendChild(t)})}
+async function sbInit(){renderAcct();if(!SB_URL||!SB_KEY)return;try{await loadSB();sb=supabase.createClient(SB_URL,SB_KEY);
+  const {data}=await sb.auth.getSession();sbSet(data.session&&data.session.user);
+  sb.auth.onAuthStateChange((ev,ss)=>{if(ev==='SIGNED_IN'||ev==='SIGNED_OUT')setTimeout(()=>sbSet(ss&&ss.user),0)})}catch(e){}renderAcct()}
+function sbSet(u){const was=sbUser&&sbUser.id;sbUser=u||null;
+  if(sbUser){if(was!==sbUser.id){docRef={set:sbSave};clearInterval(sbPull);sbPull=setInterval(()=>{if(!document.hidden)sbSync()},30000);setSync('slow');sbSync()}}
+  else{docRef=null;clearInterval(sbPull);setSync('local')}renderAcct()}
+async function sbSave(d){const {error}=await sb.from('halo_state').upsert({user_id:sbUser.id,data:d,updated_at:new Date().toISOString()});if(error)throw error}
+async function sbSync(){if(!sbUser)return;try{const {data,error}=await sb.from('halo_state').select('data').eq('user_id',sbUser.id).maybeSingle();if(error)throw error;
+  const r=data&&data.data,fr=sbFresh;sbFresh=null;
+  if(r&&fr!=='up'&&(fr==='in'||(+r.updatedAt||0)>S.updatedAt)){S=normalize(JSON.parse(JSON.stringify(r)));saveLocal();applyTheme();render();media();setSync('ok')}
+  else if(!r||fr==='up'||(+r.updatedAt||0)<S.updatedAt){S.updatedAt=Math.max(S.updatedAt||0,Date.now());saveLocal();push()}else setSync('ok')}catch(e){setSync('err')}}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&sbUser)sbSync()});
+const acctName=()=>sbUser?((sbUser.user_metadata||{}).pseudo||String(sbUser.email||'').split('@')[0]):'';
+function renderAcct(){const el=$('acct');if(!el)return;if(!SB_URL||!SB_KEY){el.hidden=true;return}el.hidden=false;
+  el.innerHTML=sbUser?`<div class="row between" style="gap:10px"><div class="grow"><div class="small mut">Compte Halo</div><div style="font-weight:700;font-size:18px">${esc(acctName())}</div></div><button class="btnl press" data-act="acct-out">Se déconnecter</button></div>`
+  :`<p class="md small" style="margin:0 0 10px">Connecte-toi pour avoir la même sauvegarde sur ton PC et ton téléphone.</p><div class="fcact" style="margin-top:0"><button class="btnl pri press" data-act="acct-in">Se connecter</button><button class="btnl press" data-act="acct-up">Créer</button></div>`}
+function acctSheet(up){if(!sb){toast('Connexion impossible pour l\'instant, réessaie');return}openSheet(`<form data-form="acct"><input type="hidden" name="up" value="${up?1:''}"><h2>${up?'Créer un compte':'Se connecter'}</h2>
+  <label class="f"><span>Pseudo</span><input class="in" name="p" required maxlength="30" autocomplete="username" autocapitalize="none" spellcheck="false"></label>
+  <label class="f"><span>Mot de passe</span><input class="in" name="pw" type="password" required minlength="6" autocomplete="${up?'new-password':'current-password'}"></label>
+  <p class="md small">${up?'Les données de cet appareil seront envoyées dans ton nouveau compte.':'Les données de ton compte remplaceront celles de cet appareil.'}</p>
+  <button class="btnl pri full press" type="submit">${up?'Créer mon compte':'Se connecter'}</button></form>`)}
+async function acctGo(v,f){const p=String(v.p||'').trim(),mail=pseudoMail(p);if(!mail){toast('Pseudo invalide');return}
+  const b=f.querySelector('button[type=submit]'),bt=b.textContent;b.disabled=true;b.textContent='…';sbFresh=v.up?'up':'in';
+  try{if(v.up){const {data,error}=await sb.auth.signUp({email:mail,password:v.pw,options:{data:{pseudo:p}}});if(error)throw error;if(!data.session)throw {message:'confirm'}}
+    else{const {error}=await sb.auth.signInWithPassword({email:mail,password:v.pw});if(error)throw error}
+    closeSheet();toast('Connecté : '+p)}
+  catch(e){sbFresh=null;b.disabled=false;b.textContent=bt;const m=String(e&&e.message||'');
+    toast(/already|registered|exists/i.test(m)?'Ce pseudo est déjà pris':/invalid login|credentials/i.test(m)?'Pseudo ou mot de passe incorrect':m==='confirm'?'Compte créé, mais la confirmation par mail est activée dans Supabase':/password/i.test(m)?'Mot de passe trop court (6 caractères min.)':'Connexion impossible, réessaie')}}
+
 /* ---------- Synchronisation ---------- */
 let docRef=null,writing=false,again=false,pushT=null,synced=false;
 function saveLocal(){try{localStorage.setItem(LS,JSON.stringify(S))}catch(e){}}
 function setSync(st){synced=st==='ok';const el=$('sync');el.className='sync '+(st==='ok'?'ok':st==='err'?'err':'');
   el.lastChild.textContent=st==='ok'?'Synchronisé':st==='err'?'Hors ligne':st==='slow'?'Connexion…':'Sur cet appareil';
-  $('syncTxt').textContent=st==='ok'?'Tes données sont sauvegardées dans ton compte Claude et se synchronisent entre tes appareils.':st==='local'?'Tes données sont gardées sur cet appareil. Pense à copier une sauvegarde de temps en temps.':'Tes données sont gardées sur cet appareil. La synchro reprendra dès que la connexion revient.'}
+  $('syncTxt').textContent=st==='ok'?'Tes données sont sauvegardées dans ton compte '+(sbUser?'Halo':'Claude')+' et se synchronisent entre tes appareils.':st==='local'?'Tes données sont gardées sur cet appareil. Pense à copier une sauvegarde de temps en temps.':'Tes données sont gardées sur cet appareil. La synchro reprendra dès que la connexion revient.'}
 function schedulePush(){if(!docRef)return;clearTimeout(pushT);pushT=setTimeout(push,700)}
 async function push(){if(!docRef)return;if(writing){again=true;return}writing=true;
   try{await docRef.set(JSON.parse(JSON.stringify(S)));setSync('ok')}catch(e){setSync('err')}
   writing=false;if(again){again=false;push()}}
 function commit(){S.updatedAt=Date.now();saveLocal();schedulePush();render();media()}
 (async()=>{try{
-  if(!window.claude||!claude.use){setSync('local');return}
+  if(!window.claude||!claude.use){setSync('local');sbInit();return}
   const [db,user]=await Promise.all([claude.use('db'),claude.use('user')]);
   if(!db||!user){setSync('local');return}
   const id=await user.id();if(!id){setSync('local');return}
@@ -1675,6 +1710,8 @@ document.addEventListener('click',e=>{
   if(a==='exp-day'){copyText(mdDay(key(new Date())),'Note du jour');return}
   if(a==='exp-week'){copyText(mdWeek(monday(new Date())),'Bilan de la semaine');return}
   if(a==='backup'){copyText(JSON.stringify(S),'Sauvegarde');return}
+  if(a==='acct-in'||a==='acct-up'){acctSheet(a==='acct-up');return}
+  if(a==='acct-out'){if(sb)sb.auth.signOut();toast('Déconnecté. Tes données restent sur cet appareil.');return}
   if(a==='restore'){openSheet(`<form data-form="restore"><h2>Restaurer une sauvegarde</h2><p class="md">Colle ici le texte copié avec « Copier une sauvegarde ». Ça remplace les données de cet appareil.</p><label class="f"><span>Sauvegarde</span><textarea class="in" name="json" required></textarea></label><button class="btnl pri full press" type="submit">Restaurer</button></form>`);return}
   if(a==='import'){openSheet(`<form data-form="import"><h2>Importer depuis Obsidian</h2><p class="md">Colle une liste de cases à cocher. Format reconnu : <code>- [ ] 14:00 Fiche chap. 4 #maths</code>. Ajoute <code>#peut</code> pour « Je peux faire ».</p>
     <label class="f"><span>Jour</span><input class="in" type="date" name="d" value="${agDay}" required></label>
@@ -1682,7 +1719,7 @@ document.addEventListener('click',e=>{
     <button class="btnl pri full press" type="submit">Importer</button></form>`);return}
 });
 document.addEventListener('change',e=>{if(e.target.name==='snd'){S.settings.sound=e.target.value;commit();audioSync(true);if(!(S.run&&S.run.seg)&&S.settings.sound!=='silence'){const a=ensureAudio();if(a){a.play().catch(()=>{});setTimeout(()=>{if(!(S.run&&S.run.seg))a.pause()},2500)}}}});
-document.addEventListener('submit',e=>{const f=e.target.closest('form[data-form]');if(!f)return;e.preventDefault();const v=Object.fromEntries(new FormData(f));const k=f.dataset.form;
+document.addEventListener('submit',e=>{const f=e.target.closest('form[data-form]');if(!f)return;e.preventDefault();const v=Object.fromEntries(new FormData(f));const k=f.dataset.form;if(k==='acct'){acctGo(v,f);return}
   if(k==='grade'){const id=f.dataset.id,planned=f.dataset.planned==='1';const o={sub:v.sub,type:GT[v.type]?v.type:'ds',title:String(v.title||'').trim().slice(0,80),d:v.d,coef:Math.max(0.1,Math.min(20,num(v.coef)||1))};
     if(!planned){const val=num(v.v),mx=num(v.max)||20;if(String(v.v||'').trim()!==''&&(val==null||val<0||val>mx)){toast('Note invalide : entre 0 et '+fmt20(mx));return}o.v=val;o.max=mx;
       const rk=parseInt(v.rank),of=parseInt(v.of);o.rank=rk>0?rk:null;o.of=of>0?of:null;if(o.rank&&o.of&&o.rank>o.of){toast('Le rang dépasse le nombre d\'élèves');return}const av=num(v.avg);o.avg=av!=null&&av>=0&&av<=mx?av:null}
