@@ -950,8 +950,8 @@ async function sbInit(){renderAcct();if(!SB_URL||!SB_KEY)return;try{await loadSB
   const {data}=await sb.auth.getSession();sbSet(data.session&&data.session.user);
   sb.auth.onAuthStateChange((ev,ss)=>{if(ev==='SIGNED_IN'||ev==='SIGNED_OUT')setTimeout(()=>sbSet(ss&&ss.user),0)})}catch(e){}renderAcct()}
 function sbSet(u){const was=sbUser&&sbUser.id;sbUser=u||null;
-  if(sbUser){if(was!==sbUser.id){docRef={set:sbSave};clearInterval(sbPull);sbPull=setInterval(()=>{if(!document.hidden)sbSync()},30000);setSync('slow');sbSync()}}
-  else{docRef=null;clearInterval(sbPull);setSync('local')}renderAcct()}
+  if(sbUser){if(was!==sbUser.id){CD=null;CF=[];setTimeout(cdLoad,0);docRef={set:sbSave};clearInterval(sbPull);sbPull=setInterval(()=>{if(!document.hidden)sbSync()},30000);setSync('slow');sbSync()}}
+  else{docRef=null;CD=null;CF=[];clearInterval(sbPull);setSync('local')}renderAcct()}
 async function sbSave(d){const {error}=await sb.from('halo_state').upsert({user_id:sbUser.id,data:d,updated_at:new Date().toISOString()});if(error)throw error}
 async function sbSync(){if(!sbUser)return;try{const {data,error}=await sb.from('halo_state').select('data').eq('user_id',sbUser.id).maybeSingle();if(error)throw error;
   const r=data&&data.data,fr=sbFresh;sbFresh=null;
@@ -1360,13 +1360,38 @@ const PHY="";
 const PD={b:'',ch:[],ds:[],colle:[],fiche:[]};let dview='maths';
 const physId=()=>(S.subjects.find(s=>/phys/i.test(s.name))||{id:'physique'}).id;
 const pdl=(l,id,c)=>`<a class="dl ${c||''}" href="${esc(PD.b+id)}" target="_blank" rel="noopener">${c==='sm'?'':DLI}${esc(l)}</a>`;
-const KDK=()=>[[MP2I,mathId()],[PHY,physId()]];
+const KDK=()=>{const l=[[MP2I,mathId()],[PHY,physId()]];for(const f of CF)l.push([f.text,/phys/i.test(f.name)?physId():/math/i.test(f.name)?mathId():S.lastSub]);return l};
+/* Documents partagés (Supabase Storage, bucket « cours ») */
+let CD=null,CF=[],cdBusy=false;
+const cdNat=(a,b)=>a.localeCompare(b,'fr',{numeric:true});
+async function cdList(pre){const {data,error}=await sb.storage.from('cours').list(pre,{limit:1000,sortBy:{column:'name',order:'asc'}});if(error)throw error;
+  const node={name:pre.split('/').pop()||'cours',path:pre,dirs:[],files:[]};
+  for(const it of data||[]){if(it.name==='.emptyFolderPlaceholder')continue;const pth=(pre?pre+'/':'')+it.name;
+    if(it.id==null)node.dirs.push(await cdList(pth));else node.files.push({name:it.name,path:pth,size:(it.metadata||{}).size||0})}
+  node.dirs.sort((a,b)=>cdNat(a.name,b.name));node.files.sort((a,b)=>cdNat(a.name,b.name));return node}
+async function cdLoad(){if(!sb||!sbUser||cdBusy)return;cdBusy=true;
+  try{const t=await cdList('');const fc=t.dirs.find(d=>/^flashcards?$/i.test(d.name));CF=[];
+    if(fc)for(const f of fc.files.filter(f=>/\.(md|txt)$/i.test(f.name))){const {data}=await sb.storage.from('cours').download(f.path);if(data)CF.push({name:f.name,text:await data.text()})}
+    t.dirs=t.dirs.filter(d=>d!==fc);CD=t}catch(e){CD={err:1,dirs:[],files:[]}}
+  cdBusy=false;render()}
+const cdLabel=n=>n.replace(/\.pdf$/i,'').replace(/^MP2I - /,'');
+const cdFiles=fs=>fs.length?`<div class="dls">${fs.map(f=>`<button class="dl sm" data-act="cd-open" data-p="${esc(f.path)}">${esc(cdLabel(f.name))}</button>`).join('')}</div>`:'';
+function cdChap(d,sid,key){const m=d.name.match(/^Chapitre\s*0*(\d+)\s*-\s*(.+)$/i);
+  const inner=cdFiles(d.files)+d.dirs.map(x=>`<div class="subh" style="margin-top:6px">${esc(x.name.replace(/^\d+\s*-\s*/,''))}</div>${cdFiles(x.files)}${x.dirs.map(y=>cdFiles(y.files)).join('')}`).join('');
+  return m?docCh(key,+m[1],m[2],sid,inner):`<details class="kch" data-n="${esc(key)}"><summary><span class="grow t" style="font-weight:600">${esc(d.name)}</span><i class="chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></i></summary><div class="kbody">${inner}</div></details>`}
+function renderCloud(){if(!sbUser)return `<div class="card glass"><p class="md">Connecte-toi à ton compte Halo (Réglages › Sauvegarde) pour voir les documents du cours.</p></div>`;
+  if(!CD){cdLoad();return `<div class="card glass"><p class="md">Chargement des documents…</p></div>`}
+  if(CD.err)return `<div class="card glass"><p class="md">Impossible de charger les documents. Vérifie ta connexion.</p></div>`;
+  if(!CD.dirs.length&&!CD.files.length)return `<div class="card glass"><p class="md">Aucun document pour l'instant.</p>${kcBtn()}</div>`;
+  return `<div class="card glass" style="padding:14px 16px">${kcBtn()||'<p class="md small" style="margin:0">Les documents du cours, partagés avec tous les comptes Halo.</p>'}</div>`+CD.dirs.map((top,ti)=>{const sid=/phys/i.test(top.name)?physId():mathId(),ss=sub(sid);
+    return `<div class="card glass"><h2 class="ih"><span class="dot" style="color:${esc(ss.color)};background:${esc(ss.color)}"></span>${esc(top.name)}</h2>${cdFiles(top.files)}${top.dirs.map((d,i)=>cdChap(d,sid,'c'+ti+'-'+i)).join('')}</div>`}).join('')+(CD.files.length?`<div class="card glass">${cdFiles(CD.files)}</div>`:'')}
+async function cdOpen(path){const w=window.open('','_blank');try{const {data,error}=await sb.storage.from('cours').createSignedUrl(path,3600);if(error)throw error;if(w)w.location=data.signedUrl;else location.href=data.signedUrl}catch(e){if(w)w.close();toast('Impossible d\'ouvrir ce document')}}
 function kcMissing(w){const seen=new Set(S.cards.map(c=>c.sub+SEP+c.q.trim().toLowerCase())),out=[];
   KDK().forEach(([t,sid],i)=>{if(!t||(w!=null&&w!==i))return;for(const p of parseCards(t)){const k=sid+SEP+p.q.trim().toLowerCase();if(!seen.has(k)){seen.add(k);out.push({...p,sub:sid})}}});return out}
 function kcImport(w){const l=kcMissing(w),now=Date.now();if(!l.length){toast('Ces flashcards sont déjà dans Halo');return}
   l.forEach((p,i)=>S.cards.push({id:uid(),sub:p.sub,ch:p.ch||'',q:p.q,a:p.a,at:now+i,reps:0,iv:0,ef:2.5,due:''}));
   commit();burst($('docPane').offsetParent?$('docPane'):$('fcHero'));toast(l.length+' flashcards ajoutées')}
-function kcBtn(w){const n=kcMissing(w).length;return n?`<button class="btnl pri full press" style="margin-top:8px" data-act="kc-add" data-w="${w}">Ajouter les ${n} flashcards</button>`:''}
+function kcBtn(w){const n=kcMissing(w).length;return n?`<button class="btnl pri full press" style="margin-top:8px" data-act="kc-add"${w!=null?` data-w="${w}"`:''}>Ajouter les ${n} flashcards</button>`:''}
 function docCh(key,n,nm,sid,links){const chn=kcCh(n,nm),l=fcPool(sid,chn),c=fcCounts(l);
   return `<details class="kch" data-n="${key}"><summary><span class="kn num">${n}</span><span class="grow t" style="font-weight:600">${esc(nm)}</span>${l.length?`<span class="due num ${c.todo?'':'zero'}" title="cartes à réviser">${c.todo}</span>`:''}<i class="chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></i></summary>
   <div class="kbody">${links}${l.length?`<button class="btnl full press" data-act="${c.todo?'fc-study':'fc-free'}" ${dk(sid,chn)}>Réviser les ${l.length} flashcards${c.todo?' ('+c.todo+' à faire)':''}</button>`:''}</div></details>`}
@@ -1379,6 +1404,7 @@ function renderPhys(){const pid=physId(),ps=sub(pid);
   h+=`<div class="card glass"><h2 class="ih"><i class="ico c-ind">${ICO.cloud}</i>Fiches outils</h2><div class="dls">${PD.fiche.map(([l,id])=>pdl(l,id)).join('')}</div><a class="btnl full press" style="text-decoration:none;margin-top:4px" href="https://cahier-de-prepa.fr/mp2i-fenelonsaintemarie/docs?phys" target="_blank" rel="noopener">Ouvrir cahier-de-prepa</a></div>`;
   return h}
 function renderDocs(){const el=$('docPane');if(!el)return;const open=[...el.querySelectorAll('details[open]')].map(d=>d.dataset.n),mid=mathId(),ms=sub(mid);
+  if(!KC.ch.length&&!PD.ch.length){const op=open;el.innerHTML=renderCloud();for(const d of el.querySelectorAll('details'))if(op.includes(d.dataset.n))d.open=true;return}
   if(!KC.ch.length)dview='phys';if(!PD.ch.length)dview='maths';
   const sw=KC.ch.length&&PD.ch.length?`<div class="tabs3 two2" role="tablist"><button data-act="dview" data-v="maths" class="${dview==='maths'?'on':''}">Maths</button><button data-act="dview" data-v="phys" class="${dview==='phys'?'on':''}">Physique</button></div>`:'';
   if(dview==='phys'){el.innerHTML=sw+renderPhys();for(const d of el.querySelectorAll('details'))if(open.includes(d.dataset.n))d.open=true;return}
@@ -1400,7 +1426,7 @@ function homeCards(){if(!S.cards.length)return `<p class="empty">Mets tes cours 
   const n=fcCounts(S.cards),L=S.cardLog[tkey()]||{n:0};
   return `<div class="row" style="margin-top:12px;gap:14px"><div style="flex:1"><div class="num" style="font-size:34px;font-weight:800;letter-spacing:-.03em;line-height:1">${n.todo}<span class="mut" style="font-size:14px;font-weight:600;letter-spacing:0"> à réviser</span></div><div class="small mut" style="margin-top:6px">${L.n?L.n+' révisée'+(L.n>1?'s':'')+' aujourd\'hui · ':''}${n.ok}/${S.cards.length} maîtrisées</div></div>
   ${n.todo?`<button class="btnl pri press" data-act="fc-study">Réviser</button>`:`<span class="st8 ok">À jour ✓</span>`}</div>`}
-function renderCards(){if(!KC.ch.length&&!PD.ch.length){cview='cards';$('cView').hidden=true}
+function renderCards(){{const noDocs=!KC.ch.length&&!PD.ch.length&&!(SB_URL&&SB_KEY);if(noDocs)cview='cards';$('cView').hidden=noDocs}
 
   const all=fcSub==='all',su=all?null:sub(fcSub);
   if(!all&&!S.subjects.some(s=>s.id===fcSub)&&!S.cards.some(c=>c.sub===fcSub))fcSub='all';
@@ -1410,7 +1436,7 @@ function renderCards(){if(!KC.ch.length&&!PD.ch.length){cview='cards';$('cView')
   const l=fcPool(fcSub),n=fcCounts(l),L=S.cardLog[tkey()]||{n:0,ok:0},stk=fcStreak();
   if(!l.length){$('fcHero').innerHTML=`<span class="hmode"><i></i>${all?'Bienvenue':esc(su.name)}</span><h2 style="font-size:24px;margin:12px 0 6px">${all?'Tes cours en flashcards':'Aucune carte en '+esc(su.name)}</h2>
     <p class="md" style="margin:0">Crée des cartes par matière et par chapitre, ou colle une note Obsidian. Halo te les redonne au bon moment : les cartes que tu connais reviennent de moins en moins souvent.</p>
-    <div class="fcact">${all&&(MP2I||PHY)?'<button class="btnl pri press" style="grid-column:1/-1" data-act="kc-add">Ajouter les flashcards MP2I</button>':''}<button class="btnl ${all?'':'pri '}press" data-act="fc-import">Importer</button><button class="btnl press" data-act="fc-add">Créer</button></div>`}
+    <div class="fcact">${all&&(MP2I||PHY||CF.length)?'<button class="btnl pri press" style="grid-column:1/-1" data-act="kc-add">Ajouter les flashcards MP2I</button>':''}<button class="btnl ${all?'':'pri '}press" data-act="fc-import">Importer</button><button class="btnl press" data-act="fc-add">Créer</button></div>`}
   else $('fcHero').innerHTML=`<div class="row between"><span class="hmode"><i></i>${n.todo?'À réviser aujourd\'hui':'Tout est à jour'}${all?'':' · '+esc(su.name)}</span>${stk?`<span class="pill num" style="height:30px;font-size:13px">${stk} j de suite</span>`:''}</div>
     <div class="fcbig num">${n.todo}<small>carte${n.todo>1?'s':''}</small></div>
     <div class="mut" style="font-size:15px">${n.todo?`${n.due} à revoir · ${Math.min(n.nw,NEW_MAX)} nouvelle${Math.min(n.nw,NEW_MAX)>1?'s':''}${n.nw>NEW_MAX?' (sur '+n.nw+')':''}`:'Reviens demain, ou entraîne-toi librement.'}</div>
@@ -1708,6 +1734,7 @@ document.addEventListener('click',e=>{
   if(a==='cview'){setCview(el.dataset.v);haptic(5);return}
   if(a==='kc-add'){kcImport(el.dataset.w!=null&&el.dataset.w!==''?+el.dataset.w:null);return}
   if(a==='dview'){dview=el.dataset.v;renderDocs();return}
+  if(a==='cd-open'){cdOpen(el.dataset.p);return}
   if(a.startsWith('fc-')){const sb=el.dataset.sub||'all',ch=el.hasAttribute('data-ch')?el.dataset.ch:null;
     if(a==='fc-sub'){fcSub=id;haptic(5);renderCards();return}
     if(a==='fc-add'){cardSheet(null,el.dataset.sub,ch);return}
