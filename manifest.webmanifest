@@ -1,0 +1,16 @@
+{
+  "name": "Halo — révisions",
+  "short_name": "Halo",
+  "description": "Chrono de révision, pauses, agenda et sommeil",
+  "lang": "fr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#07060e",
+  "theme_color": "#07060e",
+  "icons": [
+    {"src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"}
+  ]
+}
