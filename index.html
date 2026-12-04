@@ -1354,14 +1354,34 @@ const mathId=()=>(S.subjects.find(s=>/math/i.test(s.name))||{id:'maths'}).id;
 const DLI='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3.5h7l4.5 4.5v11A1.5 1.5 0 0 1 17 20.5H7A1.5 1.5 0 0 1 5.5 19V5A1.5 1.5 0 0 1 7 3.5z"/><path d="M14 3.5V8h4.5"/></svg>';
 const dl=(l,f,c)=>`<a class="dl ${c||''}" href="${esc(kcu(f))}" target="_blank" rel="noopener">${c==='sm'?'':DLI}${esc(l)}</a>`;
 const MP2I="";
-function kcMissing(){const mid=mathId(),seen=new Set(S.cards.map(c=>c.sub+SEP+c.q.trim().toLowerCase()));return parseCards(MP2I).filter(p=>!seen.has(mid+SEP+p.q.trim().toLowerCase()))}
-function kcImport(){const mid=mathId(),l=kcMissing(),now=Date.now();if(!l.length){toast('Les flashcards MP2I sont déjà dans Halo');return}
-  l.forEach((p,i)=>S.cards.push({id:uid(),sub:mid,ch:p.ch||'',q:p.q,a:p.a,at:now+i,reps:0,iv:0,ef:2.5,due:''}));
-  commit();burst($('docPane').offsetParent?$('docPane'):$('fcHero'));toast(l.length+' flashcards MP2I ajoutées')}
-function kcBtn(){const n=kcMissing().length;return n?`<button class="btnl pri full press" style="margin-top:8px" data-act="kc-add">Ajouter les ${n} flashcards MP2I</button>`:''}
+const PHY="";
+const PD={b:'',ch:[],ds:[],colle:[],fiche:[]};let dview='maths';
+const physId=()=>(S.subjects.find(s=>/phys/i.test(s.name))||{id:'physique'}).id;
+const pdl=(l,id,c)=>`<a class="dl ${c||''}" href="${esc(PD.b+id)}" target="_blank" rel="noopener">${c==='sm'?'':DLI}${esc(l)}</a>`;
+const KDK=()=>[[MP2I,mathId()],[PHY,physId()]];
+function kcMissing(w){const seen=new Set(S.cards.map(c=>c.sub+SEP+c.q.trim().toLowerCase())),out=[];
+  KDK().forEach(([t,sid],i)=>{if(!t||(w!=null&&w!==i))return;for(const p of parseCards(t)){const k=sid+SEP+p.q.trim().toLowerCase();if(!seen.has(k)){seen.add(k);out.push({...p,sub:sid})}}});return out}
+function kcImport(w){const l=kcMissing(w),now=Date.now();if(!l.length){toast('Ces flashcards sont déjà dans Halo');return}
+  l.forEach((p,i)=>S.cards.push({id:uid(),sub:p.sub,ch:p.ch||'',q:p.q,a:p.a,at:now+i,reps:0,iv:0,ef:2.5,due:''}));
+  commit();burst($('docPane').offsetParent?$('docPane'):$('fcHero'));toast(l.length+' flashcards ajoutées')}
+function kcBtn(w){const n=kcMissing(w).length;return n?`<button class="btnl pri full press" style="margin-top:8px" data-act="kc-add" data-w="${w}">Ajouter les ${n} flashcards</button>`:''}
+function docCh(key,n,nm,sid,links){const chn=kcCh(n,nm),l=fcPool(sid,chn),c=fcCounts(l);
+  return `<details class="kch" data-n="${key}"><summary><span class="kn num">${n}</span><span class="grow t" style="font-weight:600">${esc(nm)}</span>${l.length?`<span class="due num ${c.todo?'':'zero'}" title="cartes à réviser">${c.todo}</span>`:''}<i class="chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></i></summary>
+  <div class="kbody">${links}${l.length?`<button class="btnl full press" data-act="${c.todo?'fc-study':'fc-free'}" ${dk(sid,chn)}>Réviser les ${l.length} flashcards${c.todo?' ('+c.todo+' à faire)':''}</button>`:''}</div></details>`}
+function renderPhys(){const pid=physId(),ps=sub(pid);
+  let h=`<div class="card glass"><div class="row between"><h2 class="ih"><span class="dot" style="color:${esc(ps.color)};background:${esc(ps.color)}"></span>Physique · MP2I</h2><span class="small mut">${PD.ch.length} chapitres</span></div>
+  <p class="md small" style="margin:6px 0 4px">Les PDF s'ouvrent sur cahier-de-prepa.fr. Reste connecté au site (« Se souvenir de moi ») pour qu'ils s'ouvrent directement.</p>${kcBtn(1)}`;
+  h+=PD.ch.map(([n,nm,ls])=>docCh('p'+n,n,nm,pid,`<div class="dls">${ls.map(([l,id],i)=>pdl(l,id,i?'':'pri')).join('')}</div>`)).join('')+'</div>';
+  h+=`<div class="card glass"><h2 class="ih"><i class="ico c-saf">${ICO.stars}</i>DS</h2>${PD.ds.map(([t,a,b])=>`<div class="drow"><span class="grow t" style="font-weight:600">${esc(t)}</span>${pdl('Sujet',a,'sm')}${pdl('Corrigé',b,'sm')}</div>`).join('')}</div>`;
+  h+=`<div class="card glass"><h2 class="ih"><i class="ico c-rose">${ICO.theme}</i>Programmes de colle</h2><div class="dls">${PD.colle.map(([l,id])=>pdl(l,id,'sm')).join('')}</div></div>`;
+  h+=`<div class="card glass"><h2 class="ih"><i class="ico c-ind">${ICO.cloud}</i>Fiches outils</h2><div class="dls">${PD.fiche.map(([l,id])=>pdl(l,id)).join('')}</div><a class="btnl full press" style="text-decoration:none;margin-top:4px" href="https://cahier-de-prepa.fr/mp2i-fenelonsaintemarie/docs?phys" target="_blank" rel="noopener">Ouvrir cahier-de-prepa</a></div>`;
+  return h}
 function renderDocs(){const el=$('docPane');if(!el)return;const open=[...el.querySelectorAll('details[open]')].map(d=>d.dataset.n),mid=mathId(),ms=sub(mid);
-  let h=`<div class="card glass"><div class="row between"><h2 class="ih"><span class="dot" style="color:${esc(ms.color)};background:${esc(ms.color)}"></span>Maths · MP2I</h2><span class="small mut">12 chapitres</span></div>
-  <p class="md small" style="margin:6px 0 4px">Les PDF s'ouvrent sur kcmaths.com. La première fois, le site te demande ton identifiant.</p>${kcBtn()}`;
+  if(!KC.ch.length)dview='phys';if(!PD.ch.length)dview='maths';
+  const sw=KC.ch.length&&PD.ch.length?`<div class="tabs3 two2" role="tablist"><button data-act="dview" data-v="maths" class="${dview==='maths'?'on':''}">Maths</button><button data-act="dview" data-v="phys" class="${dview==='phys'?'on':''}">Physique</button></div>`:'';
+  if(dview==='phys'){el.innerHTML=sw+renderPhys();for(const d of el.querySelectorAll('details'))if(open.includes(d.dataset.n))d.open=true;return}
+  let h=sw+`<div class="card glass"><div class="row between"><h2 class="ih"><span class="dot" style="color:${esc(ms.color)};background:${esc(ms.color)}"></span>Maths · MP2I</h2><span class="small mut">12 chapitres</span></div>
+  <p class="md small" style="margin:6px 0 4px">Les PDF s'ouvrent sur kcmaths.com. La première fois, le site te demande ton identifiant.</p>${kcBtn(0)}`;
   h+=KC.ch.map(([n,nm,ex])=>{const chn=kcCh(n,nm),l=fcPool(mid,chn),c=fcCounts(l),f='MP2I - chapitre '+n;
     return `<details class="kch" data-n="${n}" ${open.includes(String(n))?'open':''}><summary><span class="kn num">${n}</span><span class="grow t" style="font-weight:600">${esc(nm)}</span>${l.length?`<span class="due num ${c.todo?'':'zero'}" title="cartes à réviser">${c.todo}</span>`:''}<i class="chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></i></summary>
     <div class="kbody"><div class="dls">${dl('Cours',f+'.pdf','pri')}${dl('Questions de cours','MP2I - QDC '+n+' sujet.pdf')}${dl('Corrigé QDC','MP2I - QDC '+n+' correction.pdf')}${dl('Exos sup',f+' - ex supp.pdf')}${dl('Corrigé exos sup',f+' - ex supp correction.pdf')}${n<12?dl('Programme de colle','MP2I - programme de colle chapitre '+n+'.pdf'):''}</div>
@@ -1378,7 +1398,7 @@ function homeCards(){if(!S.cards.length)return `<p class="empty">Mets tes cours 
   const n=fcCounts(S.cards),L=S.cardLog[tkey()]||{n:0};
   return `<div class="row" style="margin-top:12px;gap:14px"><div style="flex:1"><div class="num" style="font-size:34px;font-weight:800;letter-spacing:-.03em;line-height:1">${n.todo}<span class="mut" style="font-size:14px;font-weight:600;letter-spacing:0"> à réviser</span></div><div class="small mut" style="margin-top:6px">${L.n?L.n+' révisée'+(L.n>1?'s':'')+' aujourd\'hui · ':''}${n.ok}/${S.cards.length} maîtrisées</div></div>
   ${n.todo?`<button class="btnl pri press" data-act="fc-study">Réviser</button>`:`<span class="st8 ok">À jour ✓</span>`}</div>`}
-function renderCards(){if(!KC.ch.length){cview='cards';$('cView').hidden=true}
+function renderCards(){if(!KC.ch.length&&!PD.ch.length){cview='cards';$('cView').hidden=true}
 
   const all=fcSub==='all',su=all?null:sub(fcSub);
   if(!all&&!S.subjects.some(s=>s.id===fcSub)&&!S.cards.some(c=>c.sub===fcSub))fcSub='all';
@@ -1388,7 +1408,7 @@ function renderCards(){if(!KC.ch.length){cview='cards';$('cView').hidden=true}
   const l=fcPool(fcSub),n=fcCounts(l),L=S.cardLog[tkey()]||{n:0,ok:0},stk=fcStreak();
   if(!l.length){$('fcHero').innerHTML=`<span class="hmode"><i></i>${all?'Bienvenue':esc(su.name)}</span><h2 style="font-size:24px;margin:12px 0 6px">${all?'Tes cours en flashcards':'Aucune carte en '+esc(su.name)}</h2>
     <p class="md" style="margin:0">Crée des cartes par matière et par chapitre, ou colle une note Obsidian. Halo te les redonne au bon moment : les cartes que tu connais reviennent de moins en moins souvent.</p>
-    <div class="fcact">${all&&MP2I?'<button class="btnl pri press" style="grid-column:1/-1" data-act="kc-add">Ajouter les flashcards MP2I</button>':''}<button class="btnl ${all?'':'pri '}press" data-act="fc-import">Importer</button><button class="btnl press" data-act="fc-add">Créer</button></div>`}
+    <div class="fcact">${all&&(MP2I||PHY)?'<button class="btnl pri press" style="grid-column:1/-1" data-act="kc-add">Ajouter les flashcards MP2I</button>':''}<button class="btnl ${all?'':'pri '}press" data-act="fc-import">Importer</button><button class="btnl press" data-act="fc-add">Créer</button></div>`}
   else $('fcHero').innerHTML=`<div class="row between"><span class="hmode"><i></i>${n.todo?'À réviser aujourd\'hui':'Tout est à jour'}${all?'':' · '+esc(su.name)}</span>${stk?`<span class="pill num" style="height:30px;font-size:13px">${stk} j de suite</span>`:''}</div>
     <div class="fcbig num">${n.todo}<small>carte${n.todo>1?'s':''}</small></div>
     <div class="mut" style="font-size:15px">${n.todo?`${n.due} à revoir · ${Math.min(n.nw,NEW_MAX)} nouvelle${Math.min(n.nw,NEW_MAX)>1?'s':''}${n.nw>NEW_MAX?' (sur '+n.nw+')':''}`:'Reviens demain, ou entraîne-toi librement.'}</div>
@@ -1684,7 +1704,8 @@ document.addEventListener('click',e=>{
   if(a==='del-sub'){if(S.subjects.length<=1){toast('Garde au moins une matière');return}const bk=S.subjects.slice();S.subjects=S.subjects.filter(x=>x.id!==id);if(S.lastSub===id)S.lastSub=S.subjects[0].id;commit();toast('Matière retirée','Annuler',()=>{S.subjects=bk;commit()});return}
   if(a==='nper'){nper=el.dataset.p;haptic(5);renderNotes();return}
   if(a==='cview'){setCview(el.dataset.v);haptic(5);return}
-  if(a==='kc-add'){kcImport();return}
+  if(a==='kc-add'){kcImport(el.dataset.w!=null&&el.dataset.w!==''?+el.dataset.w:null);return}
+  if(a==='dview'){dview=el.dataset.v;renderDocs();return}
   if(a.startsWith('fc-')){const sb=el.dataset.sub||'all',ch=el.hasAttribute('data-ch')?el.dataset.ch:null;
     if(a==='fc-sub'){fcSub=id;haptic(5);renderCards();return}
     if(a==='fc-add'){cardSheet(null,el.dataset.sub,ch);return}
