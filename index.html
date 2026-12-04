@@ -1348,7 +1348,9 @@ const dk=(subId,ch)=>`${subId&&subId!=='all'?`data-sub="${esc(subId)}"`:''} ${ch
 
 /* Documents kcmaths */
 const KC={ch:[],dm:[],div:[],ds:[]},KCB='https://kcmaths.com/docs/26-27/';let cview='cards';
-const kcu=f=>KCB+encodeURIComponent(f);
+const LOCAL=new Set([]);
+const pslug=f=>f.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^A-Za-z0-9.-]+/g,'_');
+const kcu=f=>LOCAL.has(pslug(f))?'pdf/'+pslug(f):KCB+encodeURIComponent(f);
 const kcCh=(n,nm)=>'Ch. '+n+' · '+nm;
 const mathId=()=>(S.subjects.find(s=>/math/i.test(s.name))||{id:'maths'}).id;
 const DLI='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3.5h7l4.5 4.5v11A1.5 1.5 0 0 1 17 20.5H7A1.5 1.5 0 0 1 5.5 19V5A1.5 1.5 0 0 1 7 3.5z"/><path d="M14 3.5V8h4.5"/></svg>';
@@ -1381,7 +1383,7 @@ function renderDocs(){const el=$('docPane');if(!el)return;const open=[...el.quer
   const sw=KC.ch.length&&PD.ch.length?`<div class="tabs3 two2" role="tablist"><button data-act="dview" data-v="maths" class="${dview==='maths'?'on':''}">Maths</button><button data-act="dview" data-v="phys" class="${dview==='phys'?'on':''}">Physique</button></div>`:'';
   if(dview==='phys'){el.innerHTML=sw+renderPhys();for(const d of el.querySelectorAll('details'))if(open.includes(d.dataset.n))d.open=true;return}
   let h=sw+`<div class="card glass"><div class="row between"><h2 class="ih"><span class="dot" style="color:${esc(ms.color)};background:${esc(ms.color)}"></span>Maths · MP2I</h2><span class="small mut">12 chapitres</span></div>
-  <p class="md small" style="margin:6px 0 4px">Les PDF s'ouvrent sur kcmaths.com. La première fois, le site te demande ton identifiant.</p>${kcBtn(0)}`;
+  <p class="md small" style="margin:6px 0 4px">${LOCAL.size?'Cours, questions de cours, exos sup, DM et DS sont rangés dans Halo. Les corrections d\'exercices, trop lourdes, s\'ouvrent sur kcmaths.com.':'Les PDF s\'ouvrent sur kcmaths.com. La première fois, le site te demande ton identifiant.'}</p>${kcBtn(0)}`;
   h+=KC.ch.map(([n,nm,ex])=>{const chn=kcCh(n,nm),l=fcPool(mid,chn),c=fcCounts(l),f='MP2I - chapitre '+n;
     return `<details class="kch" data-n="${n}" ${open.includes(String(n))?'open':''}><summary><span class="kn num">${n}</span><span class="grow t" style="font-weight:600">${esc(nm)}</span>${l.length?`<span class="due num ${c.todo?'':'zero'}" title="cartes à réviser">${c.todo}</span>`:''}<i class="chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></i></summary>
     <div class="kbody"><div class="dls">${dl('Cours',f+'.pdf','pri')}${dl('Questions de cours','MP2I - QDC '+n+' sujet.pdf')}${dl('Corrigé QDC','MP2I - QDC '+n+' correction.pdf')}${dl('Exos sup',f+' - ex supp.pdf')}${dl('Corrigé exos sup',f+' - ex supp correction.pdf')}${n<12?dl('Programme de colle','MP2I - programme de colle chapitre '+n+'.pdf'):''}</div>
