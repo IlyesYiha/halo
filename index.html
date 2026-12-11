@@ -1299,7 +1299,9 @@ const GT={ds:'DS',interro:'Interro',dm:'DM',oral:'Oral',colle:'Colle',bb:'Bac bl
 const num=s=>{const x=parseFloat(String(s??'').replace(',','.'));return isFinite(x)?x:null};
 const g20=g=>g.v/(g.max||20)*20;
 const graded=l=>l.filter(g=>typeof g.v==='number'&&isFinite(g.v));
-function avgOf(l){let s=0,c=0;for(const g of graded(l)){if(g.type==='colle')continue;const k=+g.coef||1;s+=g20(g)*k;c+=k}return c?s/c:null}
+const wSmall=()=>{const w=S.settings.wSmall;return w==null||isNaN(+w)?0.125:+w};
+const tW=t=>t==='interro'||t==='colle'?wSmall():1;
+function avgOf(l){let s=0,c=0;for(const g of graded(l)){const k=(+g.coef||1)*tW(g.type);if(!k)continue;s+=g20(g)*k;c+=k}return c?s/c:null}
 const fmt20=x=>x==null?'—':(Math.round(x*10)/10).toString().replace('.',',');
 const glvl=x=>x<8?0:x<10?1:x<12?2:x<14?3:x<16?4:5;
 const gchip=x=>`<span class="gchip num" style="background:${GREEN[glvl(x)]}">${fmt20(x)}</span>`;
@@ -1318,7 +1320,7 @@ const sciGoal=()=>+S.settings.sciGoal||7;
 function s1Range(){const y=schoolYear();return [key(new Date(y,7,15)),key(new Date(y+1,1,1))]}
 function sciSubs(){const f=re=>{const s=S.subjects.find(x=>re.test(x.name));return s?s.id:null};
   return [['Maths',mathId()],['Physique',physId()],['Info',f(/info/i)],['SI',f(/ing[ée]nieur|^si\b/i)]]}
-function sciStats(){const r=s1Range(),rows=sciSubs().map(([lab,id])=>{const l=id?graded(S.grades).filter(g=>g.sub===id&&inR(g,r)&&g.type!=='colle'):[];let W=0;for(const g of l)W+=+g.coef||1;return {lab,id,a:id?avgOf(l):null,n:l.length,W}});
+function sciStats(){const r=s1Range(),rows=sciSubs().map(([lab,id])=>{const l=id?graded(S.grades).filter(g=>g.sub===id&&inR(g,r)):[];let W=0;for(const g of l)W+=(+g.coef||1)*tW(g.type);return {lab,id,a:id?avgOf(l):null,n:l.length,W}});
   const ok=rows.filter(x=>x.a!=null),avg=ok.length?ok.reduce((s,x)=>s+x.a,0)/ok.length:null;
   const end=fromKey(r[1]),left=Math.max(0,Math.round((end-fromKey(key(new Date())))/DAY));return {rows,avg,missing:rows.length-ok.length,left,end:addDays(end,-1)}}
 function needNext(st,x){const G=sciGoal();if(x.a==null||st.missing)return null;const others=st.avg*4-x.a,target=4*G-others,need=target*(x.W+1)-x.a*x.W;return need}
@@ -1333,9 +1335,10 @@ function renderSci(){const el=$('sciCard');if(!el)return;const st=sciStats(),G=s
   <div class="gscale"><span>0</span><span>10</span><span>20</span></div>
   <div class="verdict" style="color:${col}">${esc(verdict)}</div>
   <div style="margin-top:10px">${st.rows.map(x=>{const nd=needNext(st,x),su=x.id?sub(x.id):{color:'#888'};
-    const hint=x.a==null?'Pas encore de note ce semestre':nd==null?x.n+' note'+(x.n>1?'s':''):nd<=0?`${x.n} note${x.n>1?'s':''} · même un 0 au prochain DS te garde à ${fmt20(G)}`:nd>20?`${x.n} note${x.n>1?'s':''} · un seul DS ne suffira pas, vise toutes les matières`:`${x.n} note${x.n>1?'s':''} · au prochain DS, il te faut au moins ${fmt20(Math.ceil(nd*2)/2)}`;
+    const ds=(S.grades.filter(g=>g.sub===x.id&&typeof g.v==='number'&&inR(g,s1Range())&&tW(g.type)===1).length),nn=x.n+' note'+(x.n>1?'s':'')+(ds!==x.n?' dont '+ds+' DS':'');const hint=x.a==null?'Pas encore de note ce semestre':nd==null?nn:nd<=0?`${nn} · même un 0 au prochain DS te garde à ${fmt20(G)}`:nd>20?`${nn} · un seul DS ne suffira pas, vise toutes les matières`:`${nn} · au prochain DS, il te faut au moins ${fmt20(Math.ceil(nd*2)/2)}`;
     return `<div class="srow2"><span class="dot" style="color:${esc(su.color)};background:${esc(su.color)}"></span><div class="grow"><div class="t">${esc(x.lab)}</div><div class="small mut">${esc(hint)}</div></div>${x.a==null?'<span class="mut">—</span>':gchip(x.a)}</div>`}).join('')}</div>
-  <p class="small dim" style="margin:8px 0 0">Les colles ne comptent pas. Chaque note compte avec son coefficient.</p>`}
+  <div class="f" style="margin-bottom:0"><span>Poids d'une interro ou d'une colle, par rapport à un DS</span><div class="seg">${[[0,'Rien'],[0.125,'1/8'],[0.25,'1/4'],[0.5,'1/2'],[1,'Pareil']].map(([v,l])=>`<label><input type="radio" name="wSmall" value="${v}" data-set="wSmall" ${wSmall()===v?'checked':''}><span>${l}</span></label>`).join('')}</div></div>
+  <p class="small dim" style="margin:8px 0 0">1/8 correspond à ta moyenne Pronote (13,70 en info). Le coefficient de chaque note s'y ajoute.</p>`}
 function renderNotes(){renderSci();
   for(const b of document.querySelectorAll('#nPer button'))b.classList.toggle('on',b.dataset.p===nper);
   const r=nRange(nper),rows=subjAvgs(r),gen=rows.length?rows.reduce((s,x)=>s+x.a,0)/rows.length:null,gr=graded(S.grades).filter(g=>inR(g,r));
