@@ -225,6 +225,15 @@ body.brk .hmode{color:var(--amber)}
 .cweek{transition:opacity .3s}
 .cpast{opacity:.72}
 .cnext{box-shadow:inset 0 1px 0 rgba(255,255,255,.28),0 0 0 1.5px color-mix(in srgb,var(--a) 60%,transparent),0 18px 50px -18px rgba(0,0,0,.7)}
+/* Objectif semestre */
+.sci .gbar{position:relative;height:12px;border-radius:99px;background:rgba(255,255,255,.08);margin:34px 0 6px;overflow:visible}
+.sci .gbar i{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,var(--c1),var(--c2));transition:width .9s var(--ease)}
+.sci .gbar b{position:absolute;top:-5px;bottom:-5px;width:2px;background:#fff;border-radius:2px;box-shadow:0 0 8px #fff}
+.sci .gbar b span{position:absolute;top:-19px;left:50%;transform:translateX(-50%);font-size:11px;color:var(--mut);white-space:nowrap}
+.sci .gscale{display:flex;justify-content:space-between;font-size:11px;color:var(--dim)}
+.srow2{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid rgba(255,255,255,.07)}
+.srow2:first-of-type{border-top:0}
+.sci .verdict{font-weight:700;font-size:15px;margin-top:6px}
 /* Bilan */
 .tabs3{display:grid;grid-template-columns:repeat(3,1fr);padding:4px;border-radius:16px;background:rgba(255,255,255,.07);margin-bottom:12px}
 .tabs3 button{height:40px;border-radius:12px;font-weight:600;font-size:14px;color:var(--mut);transition:all .35s var(--spring)}
@@ -613,6 +622,7 @@ background:linear-gradient(160deg,color-mix(in srgb,var(--a2) 26%,rgba(30,32,48,
       <div><p class="sub">Notes, DS et classement</p><h1>Notes</h1></div>
       <button class="icon press" style="background:linear-gradient(160deg,var(--go1),var(--go2));box-shadow:0 8px 24px -6px color-mix(in srgb,var(--go1) 70%,transparent)" data-act="add-grade" aria-label="Ajouter une note"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
     </header>
+    <div class="card glass sci" id="sciCard"></div>
     <div class="tabs3 tabs4" id="nPer" role="tablist" aria-label="Période">
       <button data-act="nper" data-p="t1" role="tab">Trim. 1</button><button data-act="nper" data-p="t2" role="tab">Trim. 2</button><button data-act="nper" data-p="t3" role="tab">Trim. 3</button><button data-act="nper" data-p="year" role="tab" class="on">Année</button>
     </div>
@@ -1279,6 +1289,7 @@ function renderHome(){const n=new Date(),hr=n.getHours(),tk=key(n),r=S.run,b=S.b
   if(nx){const su=sub(nx.sub);x+=`<button class="nx press" style="width:100%;text-align:left" data-tab="notes">${cdBox(nx.d)}<div style="flex:1"><div class="t">${esc(GT[nx.type]||'DS')} de ${esc(su.name)}</div><div class="small mut">${esc(nx.title||cap(fmtDate(fromKey(nx.d))))}</div></div></button>`}
   if(last){const su=sub(last.sub);x+=`<div class="nx"><div style="flex:1"><div class="small mut">Dernière note · ${esc(su.name)}</div><div class="t">${esc(last.title||GT[last.type]||'Note')}</div></div>${gchip(g20(last))}</div>`}
   x+=`<div class="row between" style="margin-top:12px"><span class="mut">Moyenne générale de l'année</span><b class="num" style="font-size:20px">${ya==null?'—':fmt20(ya)+'<span class="mut small"> /20</span>'}</b></div>`;
+  {const st=sciStats(),G=sciGoal();if(st.avg!=null)x+=`<button class="row between" style="width:100%;margin-top:8px;text-align:left" data-tab="notes"><span class="mut">Maths, physique, info, SI · objectif ${fmt20(G)}</span><b class="num" style="font-size:20px;color:${st.avg>=G+1?'#4ee39a':st.avg>=G?'#ffbe4d':'#ff6a6a'}">${fmt20(st.avg)}</b></button>`}
   $('hNotes').innerHTML=x;
   $('hCards').innerHTML=homeCards();
   tickHome()}
@@ -1301,7 +1312,31 @@ function genAvg(r){const rows=subjAvgs(r);return rows.length?rows.reduce((s,x)=>
 const nextDS=()=>S.grades.filter(g=>!graded([g]).length).sort((a,b)=>a.d.localeCompare(b.d));
 function cdBox(d){const n=Math.round((fromKey(d)-fromKey(key(new Date())))/DAY);return `<div class="cdbox">${n<0?`<b>!</b><span>à noter</span>`:n===0?`<b>Auj.</b><span>${WD[wdi(d)]}</span>`:n===1?`<b>Dem.</b><span>${WD[wdi(d)]}</span>`:`<b class="num">${n} j</b><span>${fromKey(d).getDate()} ${MS[fromKey(d).getMonth()]}</span>`}</div>`}
 function gRow(g){const su=sub(g.sub),x=g20(g);return `<li><button class="grow" style="text-align:left" data-act="edit-grade" data-id="${esc(g.id)}"><div class="t">${esc(g.title||GT[g.type]||'Note')}<span class="tag">${esc(GT[g.type]||'Note')}</span></div><div class="small mut"><span class="dot" style="display:inline-block;margin-right:6px;vertical-align:1px;color:${esc(su.color)};background:${esc(su.color)};width:7px;height:7px"></span>${esc(su.name)} · ${fromKey(g.d).getDate()} ${MS[fromKey(g.d).getMonth()]}${(g.max||20)!==20?' · '+fmt20(g.v)+'/'+fmt20(g.max):''}${(+g.coef||1)!==1?' · coef '+fmt20(+g.coef):''}${g.rank?' · '+g.rank+(g.rank===1?'er':'e')+(g.of?'/'+g.of:''):''}${g.avg!=null&&g.avg!==''?' · classe '+fmt20(g.avg):''}</div></button>${gchip(x)}</li>`}
-function renderNotes(){
+
+/* ---------- Objectif S1 : moyenne maths, physique, info, SI ---------- */
+const sciGoal=()=>+S.settings.sciGoal||7;
+function s1Range(){const y=schoolYear();return [key(new Date(y,7,15)),key(new Date(y+1,1,1))]}
+function sciSubs(){const f=re=>{const s=S.subjects.find(x=>re.test(x.name));return s?s.id:null};
+  return [['Maths',mathId()],['Physique',physId()],['Info',f(/info/i)],['SI',f(/ing[ée]nieur|^si\b/i)]]}
+function sciStats(){const r=s1Range(),rows=sciSubs().map(([lab,id])=>{const l=id?graded(S.grades).filter(g=>g.sub===id&&inR(g,r)&&g.type!=='colle'):[];let W=0;for(const g of l)W+=+g.coef||1;return {lab,id,a:id?avgOf(l):null,n:l.length,W}});
+  const ok=rows.filter(x=>x.a!=null),avg=ok.length?ok.reduce((s,x)=>s+x.a,0)/ok.length:null;
+  const end=fromKey(r[1]),left=Math.max(0,Math.round((end-fromKey(key(new Date())))/DAY));return {rows,avg,missing:rows.length-ok.length,left,end:addDays(end,-1)}}
+function needNext(st,x){const G=sciGoal();if(x.a==null||st.missing)return null;const others=st.avg*4-x.a,target=4*G-others,need=target*(x.W+1)-x.a*x.W;return need}
+function renderSci(){const el=$('sciCard');if(!el)return;const st=sciStats(),G=sciGoal(),a=st.avg;
+  const col=a==null?'var(--dim)':a>=G+1?'#4ee39a':a>=G?'#ffbe4d':'#ff6a6a';
+  const pct=v=>Math.max(0,Math.min(100,v/20*100));
+  const verdict=a==null?'Ajoute tes notes de maths, physique, info et SI pour voir où tu en es.':st.missing?`Il manque encore une note en ${st.rows.filter(x=>x.a==null).map(x=>x.lab).join(' et ')} pour avoir la vraie moyenne.`:a>=G?`Objectif atteint : +${fmt20(a-G)} au-dessus de ${fmt20(G)}.`:`Il te manque ${fmt20(G-a)} point${G-a>=2?'s':''} pour atteindre ${fmt20(G)}.`;
+  el.innerHTML=`<div class="row between"><h2 class="ih"><i class="ico c-saf">${ICO.stars}</i>Objectif semestre 1</h2><span class="pill" style="height:28px;font-size:12.5px">J-${st.left}</span></div>
+  <p class="small mut" style="margin:4px 0 0">Moyenne de maths, physique, info et SI, divisée par 4. Il faut au moins ${fmt20(G)} avant le ${st.end.getDate()} ${MO[st.end.getMonth()]}.</p>
+  <div class="row between" style="align-items:flex-end;margin-top:12px"><div class="notebig num" style="color:${col}">${a==null?'—':fmt20(a)}<small>/20</small></div><div class="step"><button class="press" data-act="sci-goal" data-d="-0.5" aria-label="Baisser l'objectif">−</button><b class="num" style="min-width:52px">${fmt20(G)}</b><button class="press" data-act="sci-goal" data-d="0.5" aria-label="Monter l'objectif">+</button></div></div>
+  <div class="gbar" style="--c1:${col};--c2:${col}"><i style="width:${a==null?0:pct(a)}%;box-shadow:0 0 16px ${col}"></i><b style="left:${pct(G)}%"><span>objectif ${fmt20(G)}</span></b></div>
+  <div class="gscale"><span>0</span><span>10</span><span>20</span></div>
+  <div class="verdict" style="color:${col}">${esc(verdict)}</div>
+  <div style="margin-top:10px">${st.rows.map(x=>{const nd=needNext(st,x),su=x.id?sub(x.id):{color:'#888'};
+    const hint=x.a==null?'Pas encore de note ce semestre':nd==null?x.n+' note'+(x.n>1?'s':''):nd<=0?`${x.n} note${x.n>1?'s':''} · même un 0 au prochain DS te garde à ${fmt20(G)}`:nd>20?`${x.n} note${x.n>1?'s':''} · un seul DS ne suffira pas, vise toutes les matières`:`${x.n} note${x.n>1?'s':''} · au prochain DS, il te faut au moins ${fmt20(Math.ceil(nd*2)/2)}`;
+    return `<div class="srow2"><span class="dot" style="color:${esc(su.color)};background:${esc(su.color)}"></span><div class="grow"><div class="t">${esc(x.lab)}</div><div class="small mut">${esc(hint)}</div></div>${x.a==null?'<span class="mut">—</span>':gchip(x.a)}</div>`}).join('')}</div>
+  <p class="small dim" style="margin:8px 0 0">Les colles ne comptent pas. Chaque note compte avec son coefficient.</p>`}
+function renderNotes(){renderSci();
   for(const b of document.querySelectorAll('#nPer button'))b.classList.toggle('on',b.dataset.p===nper);
   const r=nRange(nper),rows=subjAvgs(r),gen=rows.length?rows.reduce((s,x)=>s+x.a,0)/rows.length:null,gr=graded(S.grades).filter(g=>inR(g,r));
   $('nAvg').innerHTML=gen==null?'—':`${fmt20(gen)}<small>/20</small>`;$('nAvg').style.color=gen==null?'':gen>=10?'':'#ff8a8a';
@@ -1856,6 +1891,7 @@ document.addEventListener('click',e=>{
   if(a==='edt-lv'){S.settings.edtLv=!S.settings.edtLv;commit();return}
   if(a==='cgrp'){S.settings.colleGroup=Math.max(1,Math.min(16,cGroup()+(+el.dataset.d)));haptic(5);commit();return}
   if(a==='pack'){packSheet();return}
+  if(a==='sci-goal'){S.settings.sciGoal=Math.max(1,Math.min(20,sciGoal()+(+el.dataset.d)));haptic(5);commit();return}
   if(a==='kc-add'){kcImport(el.dataset.w!=null&&el.dataset.w!==''?+el.dataset.w:null);return}
   if(a==='dview'){dview=el.dataset.v;renderDocs();return}
   if(a==='cd-open'){cdOpen(el.dataset.p);return}
